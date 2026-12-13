@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedEmail() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function hasParentConversation(userId, conversationId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 80));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'plan', 'memoryEnabled',
+          'interests', 'preferredTopics', 'dailyAiRequests', 'dailyAiDate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'plan', 'memoryEnabled',
+          'birthDate', 'birthTime', 'birthPlace', 'birthLat', 'birthLon',
+          'sunSign', 'moonSign', 'ascendantSign',
+          'interests', 'preferredTopics', 'dailyAiRequests', 'dailyAiDate',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.plan in ['free', 'premium', 'premium_plus']
+        && data.memoryEnabled is bool
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 20))
+        && (!('birthTime' in data) || (data.birthTime is string && data.birthTime.size() <= 10))
+        && (!('birthPlace' in data) || (data.birthPlace is string && data.birthPlace.size() <= 120))
+        && (!('birthLat' in data) || data.birthLat is number)
+        && (!('birthLon' in data) || data.birthLon is number)
+        && (!('sunSign' in data) || (data.sunSign is string && data.sunSign.size() <= 40))
+        && (!('moonSign' in data) || (data.moonSign is string && data.moonSign.size() <= 40))
+        && (!('ascendantSign' in data) || (data.ascendantSign is string && data.ascendantSign.size() <= 40))
+        && isBoundedStringList(data.interests, 12)
+        && isBoundedStringList(data.preferredTopics, 12)
+        && data.dailyAiRequests is int && data.dailyAiRequests >= 0 && data.dailyAiRequests <= 1000
+        && data.dailyAiDate is string && data.dailyAiDate.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryItem(data, userId) {
+      return data.keys().hasAll(['userId', 'category', 'content', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'category', 'content', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.category in ['fokus', 'praxis', 'thema', 'notiz']
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 500
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'topic', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'topic', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 60
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'role', 'content', 'topic', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 12000
+        && (!('topic' in data) || (data.topic is string && data.topic.size() <= 60))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTarotReading(data, userId) {
+      return data.keys().hasAll(['userId', 'spreadType', 'spreadTitle', 'question', 'cardSummary', 'interpretation', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'spreadType', 'spreadTitle', 'question', 'cardSummary', 'interpretation', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.spreadType in ['tageskarte', 'einzelkarte', 'drei_karten', 'liebe', 'entscheidung']
+        && data.spreadTitle is string && data.spreadTitle.size() >= 1 && data.spreadTitle.size() <= 100
+        && data.question is string && data.question.size() <= 600
+        && isBoundedStringList(data.cardSummary, 10)
+        && data.interpretation is string && data.interpretation.size() >= 1 && data.interpretation.size() <= 12000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDreamEntry(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'dreamText', 'mood', 'symbols', 'interpretation', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'dreamText', 'mood', 'symbols', 'interpretation', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.dreamText is string && data.dreamText.size() >= 5 && data.dreamText.size() <= 8000
+        && data.mood is string && data.mood.size() <= 80
+        && isBoundedStringList(data.symbols, 12)
+        && data.interpretation is string && data.interpretation.size() >= 1 && data.interpretation.size() <= 12000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, userId) {
+      return data.keys().hasAll(['userId', 'category', 'title', 'content', 'mood', 'tags', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'category', 'title', 'content', 'mood', 'tags', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.category in ['gedanken', 'intention', 'tarot', 'traum', 'ritual']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 10000
+        && data.mood is string && data.mood.size() <= 60
+        && isBoundedStringList(data.tags, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRitualLog(data, userId) {
+      return data.keys().hasAll(['userId', 'ritualId', 'ritualTitle', 'moonPhase', 'intention', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'ritualId', 'ritualTitle', 'moonPhase', 'intention', 'notes', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && isValidId(data.ritualId)
+        && data.ritualTitle is string && data.ritualTitle.size() >= 1 && data.ritualTitle.size() <= 120
+        && data.moonPhase is string && data.moonPhase.size() <= 80
+        && data.intention is string && data.intention.size() <= 600
+        && data.notes is string && data.notes.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().plan == existing().plan
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'memoryEnabled', 'birthDate', 'birthTime', 'birthPlace',
+            'birthLat', 'birthLon', 'sunSign', 'moonSign', 'ascendantSign',
+            'interests', 'preferredTopics', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'dailyAiRequests', 'dailyAiDate', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Controllable AI Memory
+      match /memoryItems/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemoryItem(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemoryItem(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'content', 'active', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+      }
+
+      // Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'lastMessagePreview', 'messageCount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+
+        // Messages inside a Conversation
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId) && hasParentConversation(userId, conversationId);
+          allow list: if isValidId(userId) && isValidId(conversationId)
+            && isOwner(userId) && resource.data.userId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidChatMessage(incoming(), userId)
+            && hasParentUser(userId)
+            && hasParentConversation(userId, conversationId)
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      // Tarot Readings
+      match /tarotReadings/{readingId} {
+        allow get: if isValidId(userId) && isValidId(readingId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(readingId) && isOwner(userId)
+          && isValidTarotReading(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(readingId) && isOwner(userId);
+      }
+
+      // Dream Entries
+      match /dreamEntries/{dreamId} {
+        allow get: if isValidId(userId) && isValidId(dreamId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(dreamId) && isOwner(userId)
+          && isValidDreamEntry(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(dreamId) && isOwner(userId);
+      }
+
+      // Spiritual Journal
+      match /journalEntries/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidJournalEntry(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidJournalEntry(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'mood', 'tags', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      // Ritual Logs
+      match /ritualLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId) && hasParentUser(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidRitualLog(incoming(), userId)
+          && hasParentUser(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+    }
+  }
+}

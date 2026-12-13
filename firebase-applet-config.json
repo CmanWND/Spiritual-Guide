@@ -1,0 +1,12 @@
+{
+  "projectId": "cnc-image-studio",
+  "appId": "1:119711846653:web:252ed279465bf105356e94",
+  "apiKey": "AIzaSyB5Z1W8DZX1ByIXi1WjkGaQJk71wBTCNvo",
+  "authDomain": "cnc-image-studio.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-608ed693-7722-4c39-8f97-ccc4ef81cf30",
+  "storageBucket": "cnc-image-studio.firebasestorage.app",
+  "messagingSenderId": "119711846653",
+  "measurementId": "",
+  "oAuthClientId": "119711846653-c56264e34o4gv7csggdcc95jb8bkoslq.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

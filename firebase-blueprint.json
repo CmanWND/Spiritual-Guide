@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Persönliches Profil, astrologische Geburtsdaten, spirituelle Präferenzen und Abo-Stufe eines Nutzers.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "premium", "premium_plus"]
+        },
+        "memoryEnabled": {
+          "type": "boolean"
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "birthTime": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "birthPlace": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "birthLat": {
+          "type": "number"
+        },
+        "birthLon": {
+          "type": "number"
+        },
+        "sunSign": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "moonSign": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ascendantSign": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "interests": {
+          "type": "array"
+        },
+        "preferredTopics": {
+          "type": "array"
+        },
+        "dailyAiRequests": {
+          "type": "integer"
+        },
+        "dailyAiDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "plan",
+        "memoryEnabled",
+        "interests",
+        "preferredTopics",
+        "dailyAiRequests",
+        "dailyAiDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Kontrollierbarer Erinnerungseintrag für den spirituellen KI-Begleiter.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["fokus", "praxis", "thema", "notiz"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "category", "content", "active", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Metadaten eines Gesprächs mit dem spirituellen KI-Begleiter.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "topic", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Einzelne Nachricht innerhalb eines spirituellen KI-Gesprächs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "role", "content", "createdAt"]
+    },
+    "TarotReading": {
+      "title": "TarotReading",
+      "description": "Gespeicherte interaktive Tarot-Legung mit gezogenen Karten und KI-Deutung.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spreadType": {
+          "type": "string",
+          "enum": ["tageskarte", "einzelkarte", "drei_karten", "liebe", "entscheidung"]
+        },
+        "spreadTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "cardSummary": {
+          "type": "array"
+        },
+        "interpretation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "spreadType", "spreadTitle", "question", "cardSummary", "interpretation", "createdAt"]
+    },
+    "DreamEntry": {
+      "title": "DreamEntry",
+      "description": "Privater Traumeintrag mit symbolischer Deutung und Reflexionsfragen.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "dreamText": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 8000
+        },
+        "mood": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "symbols": {
+          "type": "array"
+        },
+        "interpretation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "dreamText", "mood", "symbols", "interpretation", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Privater Tagebucheintrag für Gedanken, Intentionen, Tarot, Träume oder Rituale.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["gedanken", "intention", "tarot", "traum", "ritual"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "mood": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "tags": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "category", "title", "content", "mood", "tags", "createdAt", "updatedAt"]
+    },
+    "RitualLog": {
+      "title": "RitualLog",
+      "description": "Dokumentiertes Mond- oder Achtsamkeitsritual mit persönlicher Intention.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ritualId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ritualTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "moonPhase": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "intention": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "ritualId", "ritualTitle", "moonPhase", "intention", "notes", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Privates Nutzerprofil und Einstellungen, strikt auf den jeweiligen Kontoinhaber beschränkt."
+    },
+    "/users/{userId}/memoryItems/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Kontrollierbare Erinnerungspunkte des KI-Begleiters."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Gesprächsverläufe des Nutzers mit dem spirituellen KI-Begleiter."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Einzelne Chatnachrichten innerhalb eines Gesprächs."
+    },
+    "/users/{userId}/tarotReadings/{readingId}": {
+      "schema": { "$ref": "#/entities/TarotReading" },
+      "description": "Gespeicherte Tarot-Legungen und KI-Deutungen."
+    },
+    "/users/{userId}/dreamEntries/{dreamId}": {
+      "schema": { "$ref": "#/entities/DreamEntry" },
+      "description": "Gespeicherte Traumberichte und symbolische Deutungen."
+    },
+    "/users/{userId}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Private Einträge im spirituellen Tagebuch."
+    },
+    "/users/{userId}/ritualLogs/{logId}": {
+      "schema": { "$ref": "#/entities/RitualLog" },
+      "description": "Dokumentierte Rituale und Mond-Intentionen."
+    }
+  }
+}

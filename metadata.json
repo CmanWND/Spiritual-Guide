@@ -1,0 +1,8 @@
+{
+  "name": "Spiritual Companion",
+  "description": "Dein persönlicher KI-gestützter spiritueller Begleiter für Tarot, Astrologie, Traumdeutung, Mondkalender, Rituale und Achtsamkeit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
