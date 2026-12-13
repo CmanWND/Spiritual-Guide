@@ -161,97 +161,6 @@ const SPIRITUAL_GUIDE_SYSTEM_PROMPT = [
   '- Antworte stets auf klarem, natürlichem Deutsch.',
 ].join('\n');
 
-const SUGGESTION_OPEN_TAG = '[[VORSCHLAEGE]]';
-const SUGGESTION_CLOSE_TAG = '[[/VORSCHLAEGE]]';
-
-function splitBeforePossibleTagPrefix(
-  text: string,
-  tag: string,
-): { safe: string; holdback: string } {
-  const maxCheck = Math.min(text.length, tag.length - 1);
-  for (let len = maxCheck; len >= 1; len--) {
-    const suffix = text.slice(text.length - len);
-    if (tag.startsWith(suffix)) {
-      let cut = text.length - len;
-      while (cut > 0 && (text[cut - 1] === '\n' || text[cut - 1] === '\r' || text[cut - 1] === ' ')) {
-        cut--;
-      }
-      return {
-        safe: text.slice(0, cut),
-        holdback: text.slice(cut),
-      };
-    }
-  }
-  return { safe: text, holdback: '' };
-}
-
-function parseSuggestionsTrailer(rawBuffer: string): {
-  suggestions: string[];
-  suggestedTitle?: string;
-} {
-  try {
-    let cleaned = rawBuffer.trim();
-    const closeIdx = cleaned.indexOf(SUGGESTION_CLOSE_TAG);
-    if (closeIdx !== -1) {
-      cleaned = cleaned.slice(0, closeIdx).trim();
-    }
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      const objMatch = /\{[\s\S]*\}/.exec(cleaned);
-      const arrMatch = /\[[\s\S]*\]/.exec(cleaned);
-      const candidate = objMatch?.[0] ?? arrMatch?.[0];
-      if (!candidate) return { suggestions: [] };
-      parsed = JSON.parse(candidate);
-    }
-
-    let rawList: unknown[] = [];
-    let suggestedTitle: string | undefined;
-
-    if (Array.isArray(parsed)) {
-      rawList = parsed;
-    } else if (parsed && typeof parsed === 'object') {
-      const obj = parsed as {
-        vorschlaege?: unknown;
-        suggestions?: unknown;
-        titel?: unknown;
-        title?: unknown;
-      };
-      if (Array.isArray(obj.vorschlaege)) rawList = obj.vorschlaege;
-      else if (Array.isArray(obj.suggestions)) rawList = obj.suggestions;
-
-      const rawTitle = typeof obj.titel === 'string' ? obj.titel : typeof obj.title === 'string' ? obj.title : '';
-      const cleanTitle = rawTitle.replace(/\s+/g, ' ').trim().slice(0, 80);
-      if (cleanTitle.length >= 3) {
-        suggestedTitle = cleanTitle;
-      }
-    }
-
-    const seen = new Set<string>();
-    const suggestions: string[] = [];
-    for (const item of rawList) {
-      if (typeof item !== 'string') continue;
-      const clean = item
-        .replace(/^[-•*\d.)\s]+/, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 140);
-      if (clean.length >= 8 && !seen.has(clean.toLowerCase())) {
-        seen.add(clean.toLowerCase());
-        suggestions.push(clean);
-        if (suggestions.length >= 4) break;
-      }
-    }
-
-    return { suggestions, suggestedTitle };
-  } catch {
-    return { suggestions: [] };
-  }
-}
-
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -265,12 +174,11 @@ async function startServer() {
     res.json({ ok: true, service: 'spiritual-companion' });
   });
 
-  // 1. Streaming Spiritual AI Chat (with contextual suggestions in same call)
+  // 1. Streaming Spiritual AI Chat
   app.post('/api/ai/chat', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
     const body = req.body as {
       message?: unknown;
       topic?: unknown;
-      isNewConversation?: unknown;
       history?: Array<{ role?: string; content?: string }>;
       userContext?: UserContextPayload;
     };
@@ -282,7 +190,6 @@ async function startServer() {
     }
 
     const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 60) : 'Allgemeine Begleitung';
-    const isNewConversation = body.isNewConversation === true;
     const history = Array.isArray(body.history) ? body.history.slice(-14) : [];
     const contextBlock = buildUserContextBlock(body.userContext);
 
@@ -299,22 +206,6 @@ async function startServer() {
       .filter(Boolean)
       .join('\n\n');
 
-    const titleInstruction = isNewConversation
-      ? '"titel": "Prägnanter deutscher Gesprächstitel (3 bis 6 Wörter)", '
-      : '';
-
-    const systemInstruction = [
-      `${SPIRITUAL_GUIDE_SYSTEM_PROMPT}${contextBlock}`,
-      '',
-      'Antworte im Hauptteil strukturiert mit kurzen Absätzen und einer angenehmen Länge zwischen 120 und 320 Wörtern.',
-      '',
-      'Erstelle ganz am Ende — nach vollständiger Beendigung deiner Antwort — in einer neuen Zeile genau einen maschinenlesbaren Block mit 3 bis 4 konkreten, einfühlsamen Anschlussfragen auf Deutsch, die direkt auf die letzte Nutzernachricht, deine Antwort, den Gesprächsverlauf, die emotionale Stimmung, das Thema und den persönlichen Profilkontext eingehen:',
-      `${SUGGESTION_OPEN_TAG}`,
-      `{${titleInstruction}"vorschlaege": ["Anschlussfrage 1?", "Anschlussfrage 2?", "Anschlussfrage 3?"]}`,
-      `${SUGGESTION_CLOSE_TAG}`,
-      'Schreibe nach [[/VORSCHLAEGE]] keinen weiteren Text mehr.',
-    ].join('\n');
-
     let clientDisconnected = false;
     res.on('close', () => {
       if (!res.writableEnded) {
@@ -323,15 +214,6 @@ async function startServer() {
     });
 
     let streamedTextLength = 0;
-    let pendingText = '';
-    let inSuggestionsBlock = false;
-    let suggestionsBuffer = '';
-
-    const writeTextChunk = (textToEmit: string) => {
-      if (!textToEmit || clientDisconnected || res.writableEnded) return;
-      streamedTextLength += textToEmit.length;
-      res.write(`data: ${JSON.stringify({ text: textToEmit })}\n\n`);
-    };
 
     try {
       const ai = getAiClient();
@@ -339,7 +221,7 @@ async function startServer() {
         model: 'gemini-4-hydrogen',
         contents: promptText,
         config: {
-          systemInstruction,
+          systemInstruction: `${SPIRITUAL_GUIDE_SYSTEM_PROMPT}${contextBlock}\n\nAntworte strukturiert mit kurzen Absätzen und einer angenehmen Länge zwischen 120 und 320 Wörtern.`,
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
@@ -360,46 +242,13 @@ async function startServer() {
         } catch {
           text = undefined;
         }
-        if (!text) continue;
-
-        if (inSuggestionsBlock) {
-          suggestionsBuffer += text;
-          continue;
-        }
-
-        pendingText += text;
-        const tagIdx = pendingText.indexOf(SUGGESTION_OPEN_TAG);
-        if (tagIdx !== -1) {
-          const answerTail = pendingText.slice(0, tagIdx).replace(/\s+$/, '');
-          writeTextChunk(answerTail);
-          suggestionsBuffer = pendingText.slice(tagIdx + SUGGESTION_OPEN_TAG.length);
-          pendingText = '';
-          inSuggestionsBlock = true;
-        } else {
-          const { safe, holdback } = splitBeforePossibleTagPrefix(pendingText, SUGGESTION_OPEN_TAG);
-          writeTextChunk(safe);
-          pendingText = holdback;
+        if (text) {
+          streamedTextLength += text.length;
+          res.write(`data: ${JSON.stringify({ text })}\n\n`);
         }
       }
 
       if (!clientDisconnected && !res.writableEnded) {
-        if (!inSuggestionsBlock && pendingText) {
-          writeTextChunk(pendingText);
-          pendingText = '';
-        }
-
-        if (suggestionsBuffer.trim()) {
-          const meta = parseSuggestionsTrailer(suggestionsBuffer);
-          if (meta.suggestions.length > 0 || meta.suggestedTitle) {
-            res.write(
-              `data: ${JSON.stringify({
-                suggestions: meta.suggestions,
-                ...(meta.suggestedTitle ? { suggestedTitle: meta.suggestedTitle } : {}),
-              })}\n\n`,
-            );
-          }
-        }
-
         res.write('data: {"done":true}\n\n');
         res.write('data: [DONE]\n\n');
         res.end();

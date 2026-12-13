@@ -86,24 +86,16 @@ async function fetchWithAuthRetry(url: string, body: unknown): Promise<Response>
   return response;
 }
 
-export interface SpiritualChatResult {
-  text: string;
-  suggestions: string[];
-  suggestedTitle?: string;
-}
-
 export async function streamSpiritualChat(params: {
   message: string;
   topic: string;
-  isNewConversation?: boolean;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   userContext: AiUserContext;
   onChunk: (chunkText: string) => void;
-}): Promise<SpiritualChatResult> {
+}): Promise<string> {
   const response = await fetchWithAuthRetry('/api/ai/chat', {
     message: params.message,
     topic: params.topic,
-    isNewConversation: params.isNewConversation === true,
     history: params.history,
     userContext: params.userContext,
   });
@@ -131,8 +123,6 @@ export async function streamSpiritualChat(params: {
   let buffer = '';
   let fullText = '';
   let receivedDone = false;
-  let suggestions: string[] = [];
-  let suggestedTitle: string | undefined;
 
   const processLine = (rawLine: string): boolean => {
     const trimmed = rawLine.trim();
@@ -148,22 +138,13 @@ export async function streamSpiritualChat(params: {
       return true;
     }
 
-    let parsed: {
-      text?: string;
-      error?: string;
-      done?: boolean;
-      phase?: ChatErrorPhase;
-      suggestions?: unknown;
-      suggestedTitle?: unknown;
-    };
+    let parsed: { text?: string; error?: string; done?: boolean; phase?: ChatErrorPhase };
     try {
       parsed = JSON.parse(payload) as {
         text?: string;
         error?: string;
         done?: boolean;
         phase?: ChatErrorPhase;
-        suggestions?: unknown;
-        suggestedTitle?: unknown;
       };
     } catch {
       // Ignore malformed/incomplete non-JSON comment lines without discarding streamed output
@@ -179,20 +160,6 @@ export async function streamSpiritualChat(params: {
           : 'ai_generation',
         hasReceivedText ? fullText : undefined,
       );
-    }
-
-    if (Array.isArray(parsed.suggestions)) {
-      const cleaned = parsed.suggestions
-        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-        .map((s) => s.trim())
-        .slice(0, 4);
-      if (cleaned.length > 0) {
-        suggestions = cleaned;
-      }
-    }
-
-    if (typeof parsed.suggestedTitle === 'string' && parsed.suggestedTitle.trim().length >= 3) {
-      suggestedTitle = parsed.suggestedTitle.trim().slice(0, 120);
     }
 
     if (parsed.done) {
@@ -221,7 +188,7 @@ export async function streamSpiritualChat(params: {
 
       for (const line of lines) {
         if (processLine(line)) {
-          return { text: fullText, suggestions, suggestedTitle };
+          return fullText;
         }
       }
 
@@ -230,7 +197,7 @@ export async function streamSpiritualChat(params: {
         if (buffer.trim()) {
           for (const tailLine of buffer.split('\n')) {
             if (processLine(tailLine)) {
-              return { text: fullText, suggestions, suggestedTitle };
+              return fullText;
             }
           }
         }
@@ -252,7 +219,7 @@ export async function streamSpiritualChat(params: {
   }
 
   if (fullText.trim().length > 0) {
-    return { text: fullText, suggestions, suggestedTitle };
+    return fullText;
   }
 
   if (!receivedDone) {
@@ -262,7 +229,7 @@ export async function streamSpiritualChat(params: {
     );
   }
 
-  return { text: fullText, suggestions, suggestedTitle };
+  return fullText;
 }
 
 export async function requestTarotInterpretation(params: {

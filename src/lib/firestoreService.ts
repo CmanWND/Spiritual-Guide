@@ -50,7 +50,7 @@ function extractIdTimestamp(docId: string): number {
   return match ? Number(match[1]) : 0;
 }
 
-export function timestampToMillis(value: unknown, docId = ''): number {
+function timestampToMillis(value: unknown, docId = ''): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (value instanceof Date) return value.getTime();
   if (typeof value === 'string') {
@@ -315,26 +315,6 @@ export async function createConversation(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
-export async function renameConversation(
-  uid: string,
-  conversationId: string,
-  newTitle: string,
-): Promise<string> {
-  const path = `users/${uid}/conversations/${conversationId}`;
-  const cleanTitle =
-    newTitle.replace(/\s+/g, ' ').trim().slice(0, FIELD_LIMITS.CONVERSATION_TITLE_MAX) ||
-    'Gespräch';
-  try {
-    await updateDoc(doc(db, 'users', uid, 'conversations', conversationId), {
-      title: cleanTitle,
-      updatedAt: serverTimestamp(),
-    });
-    return cleanTitle;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
